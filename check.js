@@ -39,10 +39,10 @@ export function parseUrl(text) {
   } catch { return null }
 }
 
-function get(u) {
+export function get(u, look = lookup) {
   return new Promise((ok, no) => {
     const tls = u.protocol === 'https:'
-    const req = (tls ? https : http).get(u, { lookup, agent: false, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArdhamAI/2.0)', Accept: 'text/html,*/*;q=0.5', 'Accept-Language': 'en-IN,en', 'Accept-Encoding': 'gzip, br' } }, (res) => {
+    const req = (tls ? https : http).get(u, { lookup: look, agent: false, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ArdhamAI/2.0)', Accept: 'text/html,*/*;q=0.5', 'Accept-Language': 'en-IN,en', 'Accept-Encoding': 'gzip, br' } }, (res) => {
       const cert = tls ? res.socket.getPeerCertificate() : null
       const out = { status: res.statusCode, headers: res.headers, certEnds: cert?.valid_to || null, html: '' }
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.destroy(); return ok(out) }
@@ -51,7 +51,9 @@ function get(u) {
       const parts = []; let size = 0, finished = false
       const finish = () => { if (finished) return; finished = true; out.html = Buffer.concat(parts).toString('utf8'); res.destroy(); ok(out) }
       body.on('data', (c) => { parts.push(c); size += c.length; if (size > MAX) finish() })
-      body.on('end', finish); body.on('error', finish); res.on('close', finish)
+      body.on('end', finish); body.on('error', finish)
+      // A dropped connection ends the unzip stream too; a normal close must not cut it short.
+      res.on('error', finish); res.on('close', () => { if (!res.complete) finish() })
     })
     const timer = setTimeout(() => req.destroy(Object.assign(new Error('timeout'), { code: 'TIMEOUT' })), 9000)
     req.on('close', () => clearTimeout(timer)); req.on('error', no)

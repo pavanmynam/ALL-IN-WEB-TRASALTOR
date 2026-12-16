@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseUrl, isPublic, read, trackers, baseDomain, signals, load } from '../check.js'
+import http from 'node:http'
+import zlib from 'node:zlib'
+import { parseUrl, isPublic, read, trackers, baseDomain, signals, load, get } from '../check.js'
 
 test('links', () => {
   assert.equal(parseUrl('example.com').href, 'https://example.com/')
@@ -23,4 +25,14 @@ test('page reading', () => {
 test('signals', () => {
   const s = signals({ url: new URL('http://new.com/'), start: 'https://old.com/', status: 200, html: '' }, read(''), { days: 5, registered: '2026-12-01' })
   assert.equal(s.filter((x) => x.level === 'bad').length, 2); assert.ok(s.some((x) => x.text.includes('vere site')))
+})
+
+test('compressed pages are read to the end', async () => {
+  const page = '<title>Mee Bazar</title>' + 'x'.repeat(300000) + 'END'
+  for (const [enc, zip] of [['br', zlib.brotliCompressSync], ['gzip', zlib.gzipSync], ['', (x) => x]]) {
+    const s = http.createServer((q, r) => { if (enc) r.setHeader('content-encoding', enc); r.end(zip(Buffer.from(page))) }).listen(0, '127.0.0.1')
+    await new Promise((ok) => s.once('listening', ok))
+    const r = await get(new URL(`http://127.0.0.1:${s.address().port}/`))
+    assert.ok(r.html.endsWith('END') && r.html.length === page.length, enc); s.close()
+  }
 })
