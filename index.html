@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ardham AI: website ni ardham chesukondi</title>
+<style>
+:root{--bg:#f4f1ea;--ink:#1f2430;--mute:#5a6070;--line:#d8d2c4;--pri:#1d4e89}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:22px 16px 56px}h1{font-size:26px;margin:0}h2{font-size:18px;margin:24px 0 8px}
+.sub{color:var(--mute);margin:4px 0 18px}label{display:block;font-weight:600;margin:14px 0 5px}
+input,select{width:100%;padding:13px;font:inherit;border:1px solid var(--line);border-radius:8px;background:#fff;color:inherit}
+button{padding:13px 16px;border:0;border-radius:8px;background:var(--pri);color:#fff;font:700 16px system-ui;cursor:pointer}
+button:disabled{opacity:.55}#go{width:100%;margin-top:16px}.l{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+#msg{min-height:24px;margin:14px 0}.bad{color:#a51d1d}
+ul{list-style:none;padding:0;margin:0;background:#fff;border:1px solid var(--line);border-radius:8px}
+li{padding:11px 14px;border-top:1px solid var(--line);display:flex;gap:10px;overflow-wrap:anywhere}li:first-child{border-top:0}
+li b{flex:0 0 74px;font-size:14px}.good b{color:#1c6b3a}.warn b{color:#8a5300}.bad b{color:#a51d1d}.info b{color:var(--mute)}
+#ex{white-space:pre-wrap;background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;overflow-wrap:anywhere}
+.row{display:flex;gap:8px;margin-top:10px}.row>input{flex:1;min-width:0}.small{font-size:14px;color:var(--mute)}
+#hist button{display:block;width:100%;text-align:left;background:none;color:var(--pri);padding:9px 0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body><main>
+<h1>Ardham AI</h1><p class="sub">Website link ivvandi. Adi enti, ela vadali, em jagratha padali cheptundi.</p>
+<form id="f"><label for="u">Website link</label><input id="u" inputmode="url" autocapitalize="none" autocorrect="off" placeholder="https://example.com">
+<label for="l">Bhasha</label><select id="l"><option value="Telugu">తెలుగు</option><option value="Telugu in English letters">Telugu (English letters)</option><option value="Hindi">हिन्दी</option><option value="Tamil">தமிழ்</option><option value="Kannada">ಕನ್ನಡ</option><option>English</option></select>
+<button id="go">Check cheyi</button></form>
+<p id="msg" role="status"></p>
+<section id="res" hidden>
+<h2 id="t"></h2><p id="d" class="small"></p>
+<h2>Nijamga check chesinavi</h2><ul id="facts"></ul>
+<p class="small">Ivi guarantee kaadu. Dabbulu, Aadhaar, OTP ivvadaniki mundu official number tho confirm cheyandi.</p>
+<div id="exb"><h2>Explanation</h2><div id="ex"></div><div class="row"><button class="l" id="say" type="button">Voice lo vinu</button></div></div>
+<p id="note" class="small"></p>
+<form id="q"><label for="qi">Ee site gurinchi adagandi</label><div class="row"><input id="qi" placeholder="Refund ela?"><button>Adugu</button></div></form>
+</section>
+<section id="hist" hidden><h2>Mundu chusinavi (ee phone lone)</h2><div></div></section>
+</main>
+<script>
+const $=i=>document.getElementById(i),VOICE={Telugu:'te-IN',Hindi:'hi-IN',Tamil:'ta-IN',Kannada:'kn-IN'},TAG={good:'Baagundi',warn:'Jagratha',bad:'Danger',info:'Info'};
+let last='';
+const hist=()=>{try{return JSON.parse(localStorage.getItem('ardham'))||[]}catch{return[]}};
+function drawHist(){const h=hist();$('hist').hidden=!h.length;$('hist').lastElementChild.replaceChildren(...h.map(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>{$('u').value=x;run()};return b}))}
+async function run(question=''){
+  const url=question?last:$('u').value.trim(),m=$('msg');m.className='';speechSynthesis?.cancel();
+  if(!url){m.className='bad';m.textContent='Link pettandi.';return}
+  document.querySelectorAll('button').forEach(b=>b.disabled=true);m.textContent=question?'Answer vethukutunna...':'Site chaduvutunna... 10-30 sec.';if(!question)$('res').hidden=true;
+  try{
+    const r=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,lang:$('l').value,question})});
+    const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Server pani cheyyatledu. Malli try cheyandi.');
+    last=d.url;$('t').textContent=d.title||d.host;$('d').textContent=d.description||d.host;
+    $('facts').replaceChildren(...d.facts.map(f=>{const li=document.createElement('li'),b=document.createElement('b');li.className=f.level;b.textContent=TAG[f.level];li.append(b,f.text);return li}));
+    $('exb').hidden=$('q').hidden=!d.explanation;$('ex').textContent=d.explanation||'';$('note').textContent=d.note||'';$('res').hidden=false;m.textContent='';
+    try{localStorage.setItem('ardham',JSON.stringify([url,...hist().filter(x=>x!==url)].slice(0,8)))}catch{}drawHist();
+    (question?$('exb'):$('res')).scrollIntoView({behavior:'smooth'});
+  }catch(e){m.className='bad';m.textContent=e.message==='Failed to fetch'?'Net chudandi, malli try cheyandi.':e.message}
+  document.querySelectorAll('button').forEach(b=>b.disabled=false);
+}
+$('f').onsubmit=e=>{e.preventDefault();run()};
+$('q').onsubmit=e=>{e.preventDefault();const t=$('qi').value.trim();if(t)run(t)};
+$('say').onclick=()=>{speechSynthesis.cancel();const s=new SpeechSynthesisUtterance($('ex').textContent);s.lang=VOICE[$('l').value]||'en-IN';speechSynthesis.speak(s)};
+drawHist();
+</script></body></html>
