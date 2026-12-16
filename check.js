@@ -94,14 +94,23 @@ export function read(html) {
 const TWO_LEVEL = /\.(?:co|com|org|net|gov|nic|ac|edu|gen|firm|ind|res)\.[a-z]{2}$/i
 export const baseDomain = (h) => h.split('.').slice(TWO_LEVEL.test(h) ? -3 : -2).join('.')
 
+// Asks the registry itself. IANA's list says which registry runs each ending (.com, .shop ...).
+let registries
+const json = async (u) => {
+  const r = await fetch(u, { signal: AbortSignal.timeout(7000), headers: { Accept: 'application/rdap+json, application/json', 'User-Agent': 'ArdhamAI/2.0' } })
+  if (!r.ok) throw new Error(`${new URL(u).hostname} ${r.status}`)
+  return r.json()
+}
 export async function domainAge(host) {
+  const name = baseDomain(host), tld = name.split('.').pop()
   try {
-    const r = await fetch('https://rdap.org/domain/' + encodeURIComponent(baseDomain(host)), { signal: AbortSignal.timeout(7000), headers: { Accept: 'application/rdap+json' } })
-    if (!r.ok) return null
-    const at = (await r.json()).events?.find((e) => e.eventAction === 'registration')?.eventDate
+    registries ||= (await json('https://data.iana.org/rdap/dns.json')).services
+    const base = registries.find(([tlds]) => tlds.includes(tld))?.[1].find((u) => u.startsWith('https'))
+    if (!base) return null
+    const at = (await json(`${base.replace(/\/?$/, '/')}domain/${encodeURIComponent(name)}`)).events?.find((e) => e.eventAction === 'registration')?.eventDate
     const days = Math.floor((Date.now() - Date.parse(at)) / 864e5)
     return Number.isFinite(days) ? { registered: at.slice(0, 10), days } : null
-  } catch { return null }
+  } catch (e) { console.error('domain age', name, e.message); return null }
 }
 
 // Facts only. "good" is not a promise that a site is safe.
